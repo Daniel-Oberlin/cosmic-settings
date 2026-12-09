@@ -4,10 +4,12 @@
 use crate::app;
 use cosmic::Task;
 use cosmic::cosmic_config::{self, ConfigGet, ConfigSet};
+use cosmic::surface;
 use cosmic_comp_config::input::{
-    AccelConfig, AccelProfile, ClickMethod, InputConfig, ScrollConfig, ScrollMethod, TapButtonMap,
-    TapConfig,
+    AccelConfig, AccelProfile, ClickMethod, GestureAction, InputConfig, ScrollConfig, ScrollMethod,
+    TapButtonMap, TapConfig, TouchpadGestures,
 };
+use cosmic_comp_config::workspace::WorkspaceConfig;
 use cosmic_settings_page as page;
 use tracing::error;
 
@@ -30,6 +32,19 @@ pub enum Message {
     TapToClick(bool),
     TapAndDrag(bool),
     DragLock(bool),
+    /// Touchpad gesture: fingers (3 or 4), direction, action
+    SetGesture(u32, SwipeDirection, GestureAction),
+    SetSwipeDistance(f64),
+    ResetGestures,
+    Surface(surface::Action<app::Message>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SwipeDirection {
+    Up,
+    Down,
+    Left,
+    Right,
 }
 
 pub struct Page {
@@ -87,6 +102,26 @@ impl Default for Page {
 }
 
 impl Page {
+    /// The gestures in effect: the configured ones, or the compositor's defaults.
+    pub fn touchpad_gestures(&self) -> TouchpadGestures {
+        self.input_touchpad.gestures.clone().unwrap_or_else(|| {
+            let layout = get_config::<WorkspaceConfig>(&self.config, "workspaces").workspace_layout;
+            let natural = self
+                .input_touchpad
+                .scroll_config
+                .as_ref()
+                .and_then(|c| c.natural_scroll)
+                .unwrap_or(false);
+            TouchpadGestures::default_for_layout(layout, natural)
+        })
+    }
+
+    fn update_gestures<F: Fn(&mut TouchpadGestures)>(&mut self, f: F) {
+        let mut gestures = self.touchpad_gestures();
+        f(&mut gestures);
+        self.update_input(true, |x| x.gestures = Some(gestures.clone()));
+    }
+
     fn update_input<F: Fn(&mut InputConfig)>(&mut self, touchpad: bool, f: F) {
         let (name, input_config) = if touchpad {
             ("input_touchpad", &mut self.input_touchpad)
@@ -203,6 +238,31 @@ impl Page {
                         })
                         .drag_lock = enabled;
                 });
+            }
+
+            Message::SetGesture(fingers, direction, action) => self.update_gestures(|g| {
+                let config = if fingers == 3 {
+                    &mut g.three_finger
+                } else {
+                    &mut g.four_finger
+                };
+                let slot = match direction {
+                    SwipeDirection::Up => &mut config.swipe_up,
+                    SwipeDirection::Down => &mut config.swipe_down,
+                    SwipeDirection::Left => &mut config.swipe_left,
+                    SwipeDirection::Right => &mut config.swipe_right,
+                };
+                *slot = action.clone();
+            }),
+
+            Message::SetSwipeDistance(distance) => self.update_gestures(|g| {
+                g.swipe_distance = Some(distance.round());
+            }),
+
+            Message::ResetGestures => self.update_input(true, |x| x.gestures = None),
+
+            Message::Surface(a) => {
+                return cosmic::task::message(app::Message::Surface(a));
             }
         }
 

@@ -118,3 +118,7 @@ debug = true
 [patch.crates-io]
 atspi = { git = "https://github.com/wash2/atspi" }
 atspi-common = { git = "https://github.com/wash2/atspi" }
+
+# Touchpad gesture config from pop-os/cosmic-comp#2838 (rebased on master); remove once merged.
+[patch."https://github.com/pop-os/cosmic-comp"]
+cosmic-comp-config = { git = "https://github.com/Daniel-Oberlin/cosmic-comp", branch = "gestures-for-settings" }
