@@ -1400,7 +1400,7 @@ dependencies = [
 [[package]]
 name = "cosmic-comp-config"
 version = "1.0.0"
-source = "git+https://github.com/pop-os/cosmic-comp#0681eaf68324d2afd8cac175d1e10a22b7d34cdf"
+source = "git+https://github.com/Daniel-Oberlin/cosmic-comp?branch=gestures-for-settings#014a2990eee41d89abdbae14a4b8152bbadb7d04"
 dependencies = [
  "cosmic-config",
  "input",

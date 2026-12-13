@@ -973,6 +973,24 @@ gestures = Gestures
     .four-finger-right = Four-finger swipe right
     .four-finger-up = Four-finger swipe up
     .three-finger-any = Three-finger swipe any direction
+    .three-finger-down = Three-finger swipe down
+    .three-finger-left = Three-finger swipe left
+    .three-finger-right = Three-finger swipe right
+    .three-finger-up = Three-finger swipe up
+
+gesture-action = Action
+    .none = Nothing
+    .prev-workspace = Previous workspace
+    .next-workspace = Next workspace
+    .overview = Workspaces overview
+    .app-library = Application library
+    .window-switcher = Switch windows
+    .window-switcher-previous = Switch windows (reverse)
+
+swipe-distance = Workspace swipe distance
+    .desc = Finger travel for a full workspace switch. Longer means the workspace follows your fingers further.
+
+reset-gestures = Reset gestures to defaults
 
 switch-workspaces = Switch workspaces
     .horizontal = Four-finger swipe left/right

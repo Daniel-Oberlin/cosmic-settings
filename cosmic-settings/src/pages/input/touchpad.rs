@@ -1,35 +1,45 @@
 // Copyright 2023 System76 <info@system76.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
-use cosmic::cosmic_config::ConfigGet;
 use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{self, row, settings, text};
 use cosmic::{Apply, Element};
 use cosmic_comp_config::CosmicCompConfig;
-use cosmic_comp_config::input::{AccelProfile, ClickMethod, ScrollMethod};
-use cosmic_comp_config::workspace::{WorkspaceConfig, WorkspaceLayout};
+use cosmic_comp_config::input::{AccelProfile, ClickMethod, GestureAction, ScrollMethod};
 use cosmic_settings_page::{self as page, Section, section};
 use slotmap::SlotMap;
-use tracing::error;
 
-use super::Message;
+use super::{Message, SwipeDirection};
 
 pub struct Page {
-    comp_workspace_config: WorkspaceConfig,
+    gesture_action_labels: Vec<String>,
+}
+
+/// Actions offered for each swipe, in dropdown order.
+fn gesture_actions() -> [GestureAction; 7] {
+    [
+        GestureAction::None,
+        GestureAction::PrevWorkspace,
+        GestureAction::NextWorkspace,
+        GestureAction::WorkspaceOverview,
+        GestureAction::AppLibrary,
+        GestureAction::WindowSwitcher,
+        GestureAction::WindowSwitcherPrevious,
+    ]
 }
 
 impl Default for Page {
     fn default() -> Self {
-        let comp_config = cosmic_config::Config::new("com.system76.CosmicComp", 1).unwrap();
-        let comp_workspace_config = comp_config.get("workspaces").unwrap_or_else(|err| {
-            if err.is_err() {
-                error!(?err, "Failed to read config 'workspaces'");
-            }
-
-            WorkspaceConfig::default()
-        });
         Self {
-            comp_workspace_config,
+            gesture_action_labels: vec![
+                fl!("gesture-action", "none"),
+                fl!("gesture-action", "prev-workspace"),
+                fl!("gesture-action", "next-workspace"),
+                fl!("gesture-action", "overview"),
+                fl!("gesture-action", "app-library"),
+                fl!("gesture-action", "window-switcher"),
+                fl!("gesture-action", "window-switcher-previous"),
+            ],
         }
     }
 }
@@ -309,60 +319,130 @@ fn scrolling() -> Section<crate::pages::Message> {
 
 fn gestures() -> Section<crate::pages::Message> {
     crate::slab!(descriptions {
-        switch_workspaces = fl!("switch-workspaces");
-        switch_workspaces_horizontal = fl!("switch-workspaces", "horizontal");
-        switch_workspaces_vertical = fl!("switch-workspaces", "vertical");
+        three_up = fl!("gestures", "three-finger-up");
+        three_down = fl!("gestures", "three-finger-down");
+        three_left = fl!("gestures", "three-finger-left");
+        three_right = fl!("gestures", "three-finger-right");
+        four_up = fl!("gestures", "four-finger-up");
+        four_down = fl!("gestures", "four-finger-down");
+        four_left = fl!("gestures", "four-finger-left");
+        four_right = fl!("gestures", "four-finger-right");
+        swipe_distance = fl!("swipe-distance");
+        swipe_distance_desc = fl!("swipe-distance", "desc");
+        reset = fl!("reset-gestures");
     });
-
-    // let four_finger_down = descriptions.insert(fl!("gestures", "four-finger-down"));
-    // let four_finger_left = descriptions.insert(fl!("gestures", "four-finger-left"));
-    // let four_finger_right = descriptions.insert(fl!("gestures", "four-finger-right"));
-    // let four_finger_up = descriptions.insert(fl!("gestures", "four-finger-up"));
-    // let three_finger_any = descriptions.insert(fl!("gestures", "three-finger-any"));
-
-    // let open_application_library = descriptions.insert(fl!("open-application-library"));
-    // let open_workspaces_view = descriptions.insert(fl!("open-workspaces-view"));
-    // let switch_between_windows = descriptions.insert(fl!("switch-between-windows"));
 
     Section::default()
         .title(fl!("gestures"))
         .descriptions(descriptions)
-        .view::<Page>(move |_binder, page, section| {
+        .view::<Page>(move |binder, page, section| {
             let descriptions = &section.descriptions;
+            let input = binder.page::<super::Page>().expect("input page not found");
+            let gestures = input.touchpad_gestures();
+            let actions = gesture_actions();
 
-            settings::section()
-                .title(&section.title)
-                // .add(
-                //     settings::item::builder(&descriptions[three_finger_any])
-                //         .flex_control(text::body(&descriptions[switch_between_windows])),
-                // )
+            let rows = [
+                (
+                    three_left,
+                    3,
+                    SwipeDirection::Left,
+                    &gestures.three_finger.swipe_left,
+                ),
+                (
+                    three_right,
+                    3,
+                    SwipeDirection::Right,
+                    &gestures.three_finger.swipe_right,
+                ),
+                (
+                    three_up,
+                    3,
+                    SwipeDirection::Up,
+                    &gestures.three_finger.swipe_up,
+                ),
+                (
+                    three_down,
+                    3,
+                    SwipeDirection::Down,
+                    &gestures.three_finger.swipe_down,
+                ),
+                (
+                    four_left,
+                    4,
+                    SwipeDirection::Left,
+                    &gestures.four_finger.swipe_left,
+                ),
+                (
+                    four_right,
+                    4,
+                    SwipeDirection::Right,
+                    &gestures.four_finger.swipe_right,
+                ),
+                (
+                    four_up,
+                    4,
+                    SwipeDirection::Up,
+                    &gestures.four_finger.swipe_up,
+                ),
+                (
+                    four_down,
+                    4,
+                    SwipeDirection::Down,
+                    &gestures.four_finger.swipe_down,
+                ),
+            ];
+
+            let mut section_widget = settings::section().title(&section.title);
+            for (label, fingers, direction, current) in rows {
+                let selected = actions.iter().position(|a| a == current);
+                section_widget =
+                    section_widget.add(settings::item::builder(&descriptions[label]).control(
+                        widget::dropdown::popup_dropdown(
+                            &page.gesture_action_labels,
+                            selected,
+                            move |i| {
+                                Message::SetGesture(
+                                    fingers,
+                                    direction,
+                                    gesture_actions()[i].clone(),
+                                )
+                            },
+                            cosmic::iced::window::Id::RESERVED,
+                            Message::Surface,
+                            |a| crate::app::Message::PageMessage(crate::pages::Message::Input(a)),
+                        ),
+                    ));
+            }
+
+            let distance = gestures.swipe_distance();
+            section_widget
                 .add(
-                    settings::item::builder(
-                        &descriptions[match page.comp_workspace_config.workspace_layout {
-                            WorkspaceLayout::Horizontal => switch_workspaces_horizontal,
-                            WorkspaceLayout::Vertical => switch_workspaces_vertical,
-                        }],
-                    )
-                    .flex_control(text::body(&descriptions[switch_workspaces])),
+                    settings::item::builder(&descriptions[swipe_distance])
+                        .description(&descriptions[swipe_distance_desc])
+                        .flex_control({
+                            let slider = widget::slider(50.0..=1000.0, distance, |value| {
+                                Message::SetSwipeDistance(value)
+                            })
+                            .step(10.0)
+                            .width(Length::Fill)
+                            .breakpoints(&[150.0])
+                            .apply(widget::container)
+                            .max_width(250);
+
+                            row::with_capacity(2)
+                                .align_y(Alignment::Center)
+                                .spacing(8)
+                                .push(
+                                    text::body(format!("{:.0}", distance))
+                                        .width(Length::Fixed(36.0))
+                                        .align_x(Alignment::Center),
+                                )
+                                .push(slider)
+                        }),
                 )
-                // .add(
-                //     settings::item::builder(
-                //         &descriptions[match page.comp_workspace_config.workspace_layout {
-                //             WorkspaceLayout::Horizontal => four_finger_down,
-                //             WorkspaceLayout::Vertical => four_finger_right,
-                //         }],
-                //     )
-                //     .flex_control(text::body(&descriptions[open_workspaces_view])),
-                // )
-                // .add(
-                //     settings::item::builder(
-                //         &descriptions[match page.comp_workspace_config.workspace_layout {
-                //             WorkspaceLayout::Horizontal => four_finger_up,
-                //             WorkspaceLayout::Vertical => four_finger_left,
-                //         }],
-                //     )
-                //     .flex_control(text::body(&descriptions[open_application_library])),
-                // )
+                .add(settings::item::builder(&descriptions[reset]).control(
+                    widget::button::standard(&descriptions[reset]).on_press(Message::ResetGestures),
+                ))
                 .apply(Element::from)
                 .map(crate::pages::Message::Input)
         })
